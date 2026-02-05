@@ -94,6 +94,22 @@
     .description.empty { color: #71717a; }
     .description.loading { color: #a1a1aa; }
     .error { color: #f87171; }
+    .loading-indicator {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      color: #a1a1aa;
+      font-size: 0.95rem;
+    }
+    .spinner {
+      width: 1.25rem;
+      height: 1.25rem;
+      border: 2px solid #3f3f46;
+      border-top-color: #3b82f6;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
     .safety-section {
       margin-top: 1rem;
       padding: 1rem;
@@ -102,6 +118,9 @@
       font-size: 0.9rem;
     }
     .safety-section.hidden { display: none; }
+    .safety-section.loading .safety-content { display: none; }
+    .safety-section .safety-loading-indicator { display: none; }
+    .safety-section.loading .safety-loading-indicator { display: flex; }
     .risk-badge {
       display: inline-block;
       padding: 0.35rem 0.75rem;
@@ -125,6 +144,44 @@
     .camera-wrap.alert-high { box-shadow: 0 0 0 3px #b91c1c; }
     .camera-wrap.alert-incident { box-shadow: 0 0 0 3px #7f1d1d; animation: pulse-border 1s ease-in-out infinite; }
     @keyframes pulse-border { 50% { box-shadow: 0 0 0 4px #7f1d1d; } }
+    .video-scrubber {
+      display: none;
+      margin-top: 0.5rem;
+      width: 100%;
+      max-width: 480px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+    .video-scrubber.visible { display: block; }
+    .video-scrubber input[type="range"] {
+      width: 100%;
+      height: 6px;
+      margin: 0;
+      accent-color: #3b82f6;
+      background: #27272a;
+      border-radius: 3px;
+    }
+    .video-scrubber .scrubber-row {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-top: 0.5rem;
+    }
+    .video-scrubber .scrubber-row input[type="range"] {
+      flex: 1;
+    }
+    .video-scrubber .play-pause-btn {
+      flex-shrink: 0;
+      padding: 0.4rem 0.6rem;
+      font-size: 0.85rem;
+    }
+    .video-scrubber .time {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      color: #71717a;
+      margin-top: 0.25rem;
+    }
   </style>
 </head>
 <body>
@@ -134,20 +191,40 @@
     <canvas id="canvas"></canvas>
     <canvas id="overlay"></canvas>
   </div>
+  <div class="video-scrubber" id="videoScrubber">
+    <div class="scrubber-row">
+      <button type="button" id="playPauseBtn" class="play-pause-btn secondary" title="Pause to pick a frame for analysis">Pause</button>
+      <input type="range" id="seekBar" min="0" max="100" value="0" step="any" title="Scrub to position" />
+    </div>
+    <div class="time"><span id="currentTime">0:00</span><span id="duration">0:00</span></div>
+  </div>
   <div class="controls">
     <button type="button" id="describeBtn">Describe</button>
     <button type="button" id="safetyBtn" class="secondary">Analyze safety</button>
+    <input type="file" id="videoInput" accept="video/*" style="display: none;" />
+    <button type="button" id="uploadVideoBtn" class="secondary" title="Analyze a video file instead of live camera">Upload video</button>
+    <button type="button" id="useCameraBtn" class="secondary" style="display: none;">Use camera</button>
     <div class="auto-wrap">
       <input type="checkbox" id="autoCheck" />
       <label for="autoCheck">Auto every <input type="number" id="interval" value="15" min="15" max="60" title="Free tier: 5 requests/min" style="width:2.5rem;background:#27272a;border:1px solid #3f3f46;color:#e4e4e7;border-radius:6px;padding:4px;"> s <span style="color:#71717a;font-size:0.85em;">(5/min on free tier)</span></label>
     </div>
   </div>
-  <div id="description" class="description empty">Allow camera access, then tap Describe or turn on auto.</div>
+  <div id="describeLoading" class="loading-indicator" style="display: none; margin-top: 1rem; padding: 1rem; background: #18181b; border-radius: 12px;">
+    <span class="spinner" aria-hidden="true"></span>
+    <span>Getting description…</span>
+  </div>
+  <div id="description" class="description empty">Allow camera access or upload a video, then tap Describe or Analyze safety.</div>
   <div id="safetySection" class="safety-section hidden">
-    <div id="safetyRiskBadge" class="risk-badge"></div>
-    <p id="safetySummary" class="safety-summary"></p>
-    <div id="safetyIncidents" class="safety-list"></div>
-    <div id="safetyRisks" class="safety-list"></div>
+    <div class="safety-loading-indicator loading-indicator" style="align-items: center; gap: 0.5rem;">
+      <span class="spinner" aria-hidden="true"></span>
+      <span>Analyzing safety…</span>
+    </div>
+    <div class="safety-content">
+      <div id="safetyRiskBadge" class="risk-badge"></div>
+      <p id="safetySummary" class="safety-summary"></p>
+      <div id="safetyIncidents" class="safety-list"></div>
+      <div id="safetyRisks" class="safety-list"></div>
+    </div>
   </div>
 
   <script src="app.js"></script>

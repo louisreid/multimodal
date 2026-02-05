@@ -15,14 +15,25 @@
   const safetySummary = document.getElementById('safetySummary');
   const safetyIncidents = document.getElementById('safetyIncidents');
   const safetyRisks = document.getElementById('safetyRisks');
+  const videoInput = document.getElementById('videoInput');
+  const uploadVideoBtn = document.getElementById('uploadVideoBtn');
+  const useCameraBtn = document.getElementById('useCameraBtn');
+  const videoScrubber = document.getElementById('videoScrubber');
+  const seekBar = document.getElementById('seekBar');
+  const currentTimeEl = document.getElementById('currentTime');
+  const durationEl = document.getElementById('duration');
+  const playPauseBtn = document.getElementById('playPauseBtn');
+  const describeLoading = document.getElementById('describeLoading');
 
   const MAX_SIZE = 768;
   const JPEG_QUALITY = 0.8;
 
   let stream = null;
   let autoTimer = null;
+  let uploadedVideoUrl = null;
   let lastCaptureWidth = 0;
   let lastCaptureHeight = 0;
+  let seekHandler = null;
 
   function setDescription(text, isError) {
     descriptionEl.textContent = text || '';
@@ -34,10 +45,15 @@
   function setLoading(loading) {
     descriptionEl.classList.toggle('loading', loading);
     describeBtn.disabled = loading;
+    describeLoading.style.display = loading ? 'flex' : 'none';
+  }
+
+  function hasVideoSource() {
+    return video.videoWidth && (stream || (video.src && video.src.startsWith('blob:')));
   }
 
   function captureFrame() {
-    if (!stream || !video.videoWidth) return null;
+    if (!hasVideoSource()) return null;
     const w = video.videoWidth;
     const h = video.videoHeight;
     let drawW = w;
@@ -176,12 +192,13 @@
   async function analyzeSafety() {
     const dataUrl = captureFrame();
     if (!dataUrl) {
-      setDescription('No camera frame. Allow access and try again.', true);
+      setDescription('No video frame. Use the camera or upload a video, then try again.', true);
       return;
     }
 
     setSafetyLoading(true);
-    safetySection.classList.add('hidden');
+    safetySection.classList.remove('hidden');
+    safetySection.classList.add('loading');
     clearOverlay();
     cameraWrap.classList.remove('alert-high', 'alert-incident');
 
@@ -198,18 +215,21 @@
         throw new Error(body.error || res.statusText);
       }
 
+      safetySection.classList.remove('loading');
       renderSafetyResults(body);
     } catch (e) {
       setDescription(e.message || 'Safety analysis failed.', true);
+      safetySection.classList.add('hidden');
     } finally {
       setSafetyLoading(false);
+      safetySection.classList.remove('loading');
     }
   }
 
   async function describe() {
     const dataUrl = captureFrame();
     if (!dataUrl) {
-      setDescription('No camera frame. Allow access and try again.', true);
+      setDescription('No video frame. Use the camera or upload a video, then try again.', true);
       return;
     }
 
@@ -302,12 +322,129 @@
   describeBtn.addEventListener('click', describe);
   safetyBtn.addEventListener('click', analyzeSafety);
 
+  function stopStream() {
+    if (stream) {
+      stream.getTracks().forEach((t) => t.stop());
+      stream = null;
+    }
+    video.srcObject = null;
+  }
+
+  function formatTime(seconds) {
+    if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+    const m = Math.floor(seconds / 60);
+    const s = Math.floor(seconds % 60);
+    return m + ':' + (s < 10 ? '0' : '') + s;
+  }
+
+  function setupScrubber() {
+    const d = video.duration;
+    if (!Number.isFinite(d) || d <= 0) return;
+    seekBar.min = 0;
+    seekBar.max = d;
+    seekBar.value = video.currentTime;
+    seekBar.step = Math.max(0.1, d / 200);
+    durationEl.textContent = formatTime(d);
+    currentTimeEl.textContent = formatTime(video.currentTime);
+  }
+
+  function onVideoTimeUpdate() {
+    if (!Number.isFinite(video.duration)) return;
+    seekBar.value = video.currentTime;
+    currentTimeEl.textContent = formatTime(video.currentTime);
+  }
+
+  function updatePlayPauseLabel() {
+    playPauseBtn.textContent = video.paused ? 'Play' : 'Pause';
+    playPauseBtn.title = video.paused ? 'Play video' : 'Pause to pick a frame for analysis';
+  }
+
+  function useUploadedFile(file) {
+    stopAuto();
+    stopStream();
+    if (uploadedVideoUrl) {
+      URL.revokeObjectURL(uploadedVideoUrl);
+      uploadedVideoUrl = null;
+    }
+    videoScrubber.classList.remove('visible');
+    uploadedVideoUrl = URL.createObjectURL(file);
+    video.src = uploadedVideoUrl;
+    video.muted = true;
+    video.load();
+    video.addEventListener(
+      'loadedmetadata',
+      function onMeta() {
+        video.removeEventListener('loadedmetadata', onMeta);
+        setupScrubber();
+      },
+      { once: true }
+    );
+    video.addEventListener(
+      'loadeddata',
+      function onLoaded() {
+        video.removeEventListener('loadeddata', onLoaded);
+        videoScrubber.classList.add('visible');
+        video.addEventListener('timeupdate', onVideoTimeUpdate);
+        video.addEventListener('play', updatePlayPauseLabel);
+        video.addEventListener('pause', updatePlayPauseLabel);
+        if (seekHandler) seekBar.removeEventListener('input', seekHandler);
+        seekHandler = function () {
+          video.currentTime = +seekBar.value;
+          currentTimeEl.textContent = formatTime(video.currentTime);
+          video.pause();
+        };
+        seekBar.addEventListener('input', seekHandler);
+        playPauseBtn.onclick = function () {
+          if (video.paused) video.play().catch(() => {});
+          else video.pause();
+        };
+        video.pause();
+        updatePlayPauseLabel();
+        useCameraBtn.style.display = '';
+        setDescription('Video loaded. Scrub or pause to pick a frame, then tap Describe or Analyze safety.');
+      },
+      { once: true }
+    );
+    video.addEventListener('error', function onErr() {
+      setDescription('Could not load video: ' + (video.error?.message || 'Unknown error'), true);
+    });
+  }
+
+  function switchBackToCamera() {
+    video.removeEventListener('timeupdate', onVideoTimeUpdate);
+    video.removeEventListener('play', updatePlayPauseLabel);
+    video.removeEventListener('pause', updatePlayPauseLabel);
+    playPauseBtn.onclick = null;
+    if (seekHandler) {
+      seekBar.removeEventListener('input', seekHandler);
+      seekHandler = null;
+    }
+    if (uploadedVideoUrl) {
+      URL.revokeObjectURL(uploadedVideoUrl);
+      uploadedVideoUrl = null;
+    }
+    video.src = '';
+    video.srcObject = null;
+    useCameraBtn.style.display = 'none';
+    videoScrubber.classList.remove('visible');
+    videoInput.value = '';
+    initCamera();
+  }
+
+  uploadVideoBtn.addEventListener('click', () => videoInput.click());
+  videoInput.addEventListener('change', function () {
+    const file = this.files?.[0];
+    if (file) useUploadedFile(file);
+  });
+  useCameraBtn.addEventListener('click', switchBackToCamera);
+
   async function initCamera() {
     try {
       stream = await navigator.mediaDevices.getUserMedia({ video: true });
       video.srcObject = stream;
+      useCameraBtn.style.display = 'none';
     } catch (e) {
-      setDescription('Camera access denied: ' + (e.message || 'Unknown error'), true);
+      setDescription('Camera access denied: ' + (e.message || 'Unknown error') + ' You can upload a video instead.', true);
     }
   }
 
