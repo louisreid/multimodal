@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>What do you see?</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f0f12;
+      color: #e4e4e7;
+      min-height: 100vh;
+      padding: 0.75rem;
+    }
+    h1 {
+      font-size: 1.25rem;
+      font-weight: 600;
+      margin: 0 0 0.75rem;
+    }
+    .camera-wrap {
+      position: relative;
+      width: 100%;
+      max-width: 480px;
+      margin: 0 auto;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #18181b;
+      aspect-ratio: 4/3;
+    }
+    .camera-wrap video,
+    .camera-wrap canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .camera-wrap #canvas { display: none; }
+    .camera-wrap #overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    .controls {
+      display: flex;
+      gap: 0.5rem;
+      margin-top: 0.75rem;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    button {
+      padding: 0.6rem 1rem;
+      font-size: 0.95rem;
+      border: none;
+      border-radius: 8px;
+      background: #3b82f6;
+      color: #fff;
+      cursor: pointer;
+      font-weight: 500;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    button.secondary {
+      background: #27272a;
+      color: #e4e4e7;
+    }
+    .auto-wrap {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .auto-wrap input[type="checkbox"] {
+      width: 1.1rem;
+      height: 1.1rem;
+      accent-color: #3b82f6;
+    }
+    .description {
+      margin-top: 1rem;
+      padding: 1rem;
+      min-height: 4rem;
+      background: #18181b;
+      border-radius: 12px;
+      font-size: 0.95rem;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .description.empty { color: #71717a; }
+    .description.loading { color: #a1a1aa; }
+    .error { color: #f87171; }
+    .safety-section {
+      margin-top: 1rem;
+      padding: 1rem;
+      background: #18181b;
+      border-radius: 12px;
+      font-size: 0.9rem;
+    }
+    .safety-section.hidden { display: none; }
+    .risk-badge {
+      display: inline-block;
+      padding: 0.35rem 0.75rem;
+      border-radius: 8px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+      margin-bottom: 0.5rem;
+    }
+    .risk-badge.clear { background: #166534; color: #bbf7d0; }
+    .risk-badge.low { background: #1e40af; color: #bfdbfe; }
+    .risk-badge.medium { background: #b45309; color: #fef3c7; }
+    .risk-badge.high { background: #b91c1c; color: #fecaca; }
+    .risk-badge.incident { background: #7f1d1d; color: #fecaca; }
+    .safety-summary { margin: 0 0 0.75rem; line-height: 1.45; color: #a1a1aa; }
+    .safety-list { margin-top: 0.5rem; }
+    .safety-list h4 { font-size: 0.85rem; margin: 0 0 0.25rem; color: #d4d4d8; }
+    .safety-list ul { margin: 0; padding-left: 1.25rem; }
+    .safety-list li { margin-bottom: 0.25rem; }
+    .safety-list .location { color: #71717a; font-size: 0.85em; }
+    .camera-wrap.alert-high { box-shadow: 0 0 0 3px #b91c1c; }
+    .camera-wrap.alert-incident { box-shadow: 0 0 0 3px #7f1d1d; animation: pulse-border 1s ease-in-out infinite; }
+    @keyframes pulse-border { 50% { box-shadow: 0 0 0 4px #7f1d1d; } }
+  </style>
+</head>
+<body>
+  <h1>What do you see?</h1>
+  <div class="camera-wrap" id="cameraWrap">
+    <video id="video" playsinline muted autoplay></video>
+    <canvas id="canvas"></canvas>
+    <canvas id="overlay"></canvas>
+  </div>
+  <div class="controls">
+    <button type="button" id="describeBtn">Describe</button>
+    <button type="button" id="safetyBtn" class="secondary">Analyze safety</button>
+    <div class="auto-wrap">
+      <input type="checkbox" id="autoCheck" />
+      <label for="autoCheck">Auto every <input type="number" id="interval" value="15" min="15" max="60" title="Free tier: 5 requests/min" style="width:2.5rem;background:#27272a;border:1px solid #3f3f46;color:#e4e4e7;border-radius:6px;padding:4px;"> s <span style="color:#71717a;font-size:0.85em;">(5/min on free tier)</span></label>
+    </div>
+  </div>
+  <div id="description" class="description empty">Allow camera access, then tap Describe or turn on auto.</div>
+  <div id="safetySection" class="safety-section hidden">
+    <div id="safetyRiskBadge" class="risk-badge"></div>
+    <p id="safetySummary" class="safety-summary"></p>
+    <div id="safetyIncidents" class="safety-list"></div>
+    <div id="safetyRisks" class="safety-list"></div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "name": "phone-camera-gemini-vision",
+  "version": "1.0.0",
+  "description": "Stream phone camera to browser, capture frames, send to Gemini vision API for live descriptions",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "@google/genai": "^1.39.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.0"
+  }
+}
